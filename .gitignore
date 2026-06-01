@@ -1,0 +1,13 @@
+venv/
+
+__pycache__/
+
+out_O0
+
+out_O1
+
+out_O2
+
+out_O3
+
+results/log.txt
