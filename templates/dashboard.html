@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLVM Differential Testing Dashboard</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+
+<style>
+:root{
+    --bg:#07111f;
+    --panel:#0f172a;
+    --panel-2:#111827;
+    --panel-3:#1f2937;
+    --text:#e5e7eb;
+    --muted:#94a3b8;
+    --green:#22c55e;
+    --red:#ef4444;
+    --blue:#38bdf8;
+}
+
+body{
+    min-height:100vh;
+    color:var(--text);
+    background:
+        radial-gradient(circle at top left, rgba(56,189,248,0.14), transparent 28%),
+        radial-gradient(circle at top right, rgba(34,197,94,0.14), transparent 24%),
+        linear-gradient(180deg, #050816 0%, #0b1020 100%);
+}
+
+.card{
+    border:none;
+    border-radius:22px;
+    background:rgba(15,23,42,0.93);
+    color:var(--text);
+    box-shadow:0 18px 55px rgba(0,0,0,0.28);
+}
+
+.card-header{
+    background:rgba(31,41,55,0.88);
+    border-bottom:1px solid rgba(148,163,184,0.14);
+    border-top-left-radius:22px !important;
+    border-top-right-radius:22px !important;
+}
+
+.hero-title{
+    font-weight:800;
+    letter-spacing:-0.04em;
+}
+
+.subtle{
+    color:var(--muted);
+}
+
+.pill{
+    display:inline-flex;
+    align-items:center;
+    gap:.35rem;
+    padding:.35rem .8rem;
+    border-radius:999px;
+    border:1px solid rgba(148,163,184,0.16);
+    background:rgba(15,23,42,0.9);
+    color:#cbd5e1;
+    font-size:.9rem;
+}
+
+.stat-card{
+    background:linear-gradient(180deg, rgba(31,41,55,0.96), rgba(15,23,42,0.96));
+    transition:transform .2s ease;
+}
+
+.stat-card:hover{
+    transform:translateY(-4px);
+}
+
+.form-control,
+.form-select{
+    background:#0b1220;
+    color:var(--text);
+    border-color:rgba(148,163,184,0.2);
+}
+
+.form-control:focus,
+.form-select:focus{
+    background:#0b1220;
+    color:var(--text);
+    border-color:#38bdf8;
+    box-shadow:0 0 0 .2rem rgba(56,189,248,.15);
+}
+
+.form-control::file-selector-button{
+    background:#1d4ed8;
+    color:#fff;
+    border:none;
+}
+
+textarea.form-control{
+    min-height:240px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+pre{
+    background:#06101d;
+    color:#86efac;
+    border-radius:14px;
+    padding:16px;
+    border:1px solid rgba(34,197,94,0.18);
+    max-height:420px;
+    overflow:auto;
+}
+
+.badge-match{ background:#16a34a; }
+.badge-mismatch{ background:#dc2626; }
+
+.bug-panel{
+    border-radius:18px;
+    border:1px solid rgba(148,163,184,0.14);
+    padding:1.2rem;
+}
+
+.bug-panel.good{
+    background:linear-gradient(135deg, rgba(34,197,94,0.16), rgba(15,23,42,0.96));
+    border-color:rgba(34,197,94,0.35);
+}
+
+.bug-panel.bad{
+    background:linear-gradient(135deg, rgba(239,68,68,0.18), rgba(15,23,42,0.96));
+    border-color:rgba(239,68,68,0.35);
+}
+
+.metric-box{
+    background:rgba(15,23,42,0.9);
+    border:1px solid rgba(148,163,184,0.12);
+    border-radius:16px;
+    padding:1rem;
+}
+
+.metric-label{
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    font-size:.72rem;
+    color:var(--muted);
+}
+
+.trace-list li{
+    margin-bottom:.5rem;
+}
+
+.workflow-box{
+    background:linear-gradient(180deg, rgba(11,18,32,0.85), rgba(15,23,42,0.95));
+    border:1px solid rgba(148,163,184,0.12);
+    border-radius:18px;
+}
+
+.section-title{
+    font-weight:700;
+    margin-bottom:0;
+}
+
+.btn-accent{
+    background:linear-gradient(135deg, #38bdf8, #22c55e);
+    border:none;
+    color:#04111f;
+    font-weight:700;
+}
+
+.btn-accent:hover{
+    color:#04111f;
+    filter:brightness(1.05);
+}
+
+.table{
+    --bs-table-bg:#0f172a;
+    --bs-table-color:var(--text);
+    --bs-table-border-color:rgba(148,163,184,0.14);
+}
+
+.table thead th{
+    background:#111827 !important;
+    color:#e2e8f0;
+}
+
+.symbol-table td,
+.symbol-table th{
+    vertical-align:middle;
+}
+
+@media (max-width: 992px){
+    textarea.form-control{ min-height:180px; }
+}
+</style>
+</head>
+
+<body>
+<div class="container-fluid p-4 p-lg-5">
+
+<div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-end gap-3 mb-4">
+    <div>
+        <span class="pill mb-3">Research Prototype</span>
+        <h1 class="hero-title mb-2">Assignment 19 — LLM-Guided LLVM IR Test Generation for Differential Testing</h1>
+        <p class="subtle mb-0">Auto mode generates N randomized test cases. Custom mode interprets one LLVM IR program, builds a symbol table, emits an execution trace, and compares O0 through O3.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-light" href="{{ url_for('home') }}">Reset</a>
+        {% if download_ready %}
+        <a class="btn btn-accent" href="{{ url_for('download_report') }}">Download Report</a>
+        {% else %}
+        <button class="btn btn-accent" type="button" disabled>Download Report</button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-2">
+        <div class="card stat-card h-100">
+            <div class="card-body text-center">
+                <div class="metric-label">Executed Cases</div>
+                <h2 class="mb-0">{{ executed_tests }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="card stat-card h-100">
+            <div class="card-body text-center">
+                <div class="metric-label">Matches</div>
+                <h2 class="mb-0">{{ matches }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="card stat-card h-100">
+            <div class="card-body text-center">
+                <div class="metric-label">Mismatches</div>
+                <h2 class="mb-0">{{ mismatches }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="card stat-card h-100">
+            <div class="card-body text-center">
+                <div class="metric-label">Mode</div>
+                <h2 class="mb-0">{{ 'Custom' if mode == 'custom' else 'Auto' }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="card stat-card h-100">
+            <div class="card-body text-center">
+                <div class="metric-label">Compiler Health</div>
+                <h2 class="mb-0">
+                    {% if compile_error_detected %}
+                    Warn
+                    {% elif compiler_bug_detected %}
+                    Bug
+                    {% else %}
+                    Clean
+                    {% endif %}
+                </h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-xl-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="section-title">Run Configuration</h4>
+                <span class="badge text-bg-secondary">{{ 'User Supplied LLVM IR' if mode == 'custom' else 'Auto Generate LLVM IR' }}</span>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('run') }}" method="POST" id="run-form">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label">Mode Selector</label>
+                            <select class="form-select" name="mode" id="mode-selector">
+                                <option value="auto" {% if mode != 'custom' %}selected{% endif %}>Auto Generate LLVM IR</option>
+                                <option value="custom" {% if mode == 'custom' %}selected{% endif %}>User Supplied LLVM IR</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4" id="tests-wrapper">
+                            <label class="form-label">Auto Test Count</label>
+                            <input type="number" class="form-control" name="tests" id="tests-input" value="{{ tests }}" min="1" max="500">
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <button class="btn btn-accent w-100" type="submit">Run Analysis</button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3" id="custom-wrapper">
+                        <label class="form-label">Custom LLVM IR</label>
+                        <textarea class="form-control" name="custom_ir" id="custom-ir" placeholder="define i32 @main() { ... }">{{ custom_ir }}</textarea>
+                    </div>
+
+                    <div class="alert alert-secondary border-0 mb-0" style="background:rgba(148,163,184,0.08);color:var(--text);">
+                        Custom input runs exactly once. Auto mode runs the requested batch size.
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-6">
+        <div class="card h-100 mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="section-title">Compiler Bug Detection</h4>
+                <span class="badge {% if compile_error_detected %}text-bg-warning{% elif compiler_bug_detected %}text-bg-danger{% else %}text-bg-success{% endif %}">{% if compile_error_detected %}Warning{% elif compiler_bug_detected %}Red{% else %}Green{% endif %}</span>
+            </div>
+            <div class="card-body">
+                <div class="bug-panel {% if compile_error_detected %}good{% elif compiler_bug_detected %}bad{% else %}good{% endif %}">
+                    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                        <div>
+                            <div class="metric-label mb-1">Status</div>
+                            <h3 class="mb-2">
+                                {% if compile_error_detected %}
+                                Compilation failed
+                                {% elif compiler_bug_detected %}
+                                Outputs differ
+                                {% else %}
+                                All outputs match
+                                {% endif %}
+                            </h3>
+                            <p class="mb-0">
+                                {% if compile_error_detected %}
+                                clang failed for at least one optimization level, so output comparison was skipped for that case.
+                                {% else %}
+                                The dashboard compares O0, O1, O2, and O3 against the interpreter-computed result.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="text-end">
+                            <div class="metric-label">Expected Result</div>
+                            <div class="fs-3 fw-bold">{{ expected_result }}</div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 align-items-stretch">
+                        <div class="col-12">
+                            <div class="metric-box">
+                                <div class="metric-label mb-2">Operations Detected</div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    {% if operations_detected %}
+                                        {% for operation in operations_detected %}
+                                        <span class="badge text-bg-info">{{ operation }}</span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span class="subtle">No operations detected yet.</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="metric-box">
+                                <div class="metric-label mb-2">Execution Time Graph</div>
+                                <canvas id="timingChart" height="130"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-xl-7">
+        <div class="card h-100">
+            <div class="card-header">
+                <h4 class="section-title">LLVM IR Under Test</h4>
+            </div>
+            <div class="card-body">
+                <pre>{{ sample_ir }}</pre>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <h4 class="section-title">Project Information</h4>
+            </div>
+            <div class="card-body">
+                <div class="metric-box mb-3">
+                    <div class="metric-label">Research Topic</div>
+                    <div class="fs-5 fw-semibold">{{ project_title }}</div>
+                </div>
+                <div class="metric-box mb-3">
+                    <div class="metric-label mb-2">Expression Trace</div>
+                    {% if expression_trace %}
+                    <ol class="trace-list mb-0 ps-3">
+                        {% for line in expression_trace %}
+                        <li>{{ line }}</li>
+                        {% endfor %}
+                    </ol>
+                    {% else %}
+                    <div class="subtle">Run a test to see the execution trace.</div>
+                    {% endif %}
+                </div>
+                <div class="metric-box">
+                    <div class="metric-label mb-2">Intermediate Values</div>
+                    {% if intermediate_values %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-dark mb-0 symbol-table">
+                            <thead>
+                                <tr>
+                                    <th>Variable</th>
+                                    <th>Value</th>
+                                    <th>Trace</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in intermediate_values %}
+                                <tr>
+                                    <td>{{ item.variable }}</td>
+                                    <td>{{ item.value }}</td>
+                                    <td>{{ item.trace }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="subtle">Intermediate values will appear here after execution.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="section-title">Output Comparison</h4>
+                <span class="badge {% if compiler_bug_detected %}text-bg-danger{% else %}text-bg-success{% endif %}">{% if compiler_bug_detected %}Mismatch detected{% else %}All outputs match{% endif %}</span>
+            </div>
+            <div class="card-body table-responsive">
+                <table class="table table-bordered table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Test</th>
+                            <th>Operations Detected</th>
+                            <th>Expected Result</th>
+                            <th>O0 Output</th>
+                            <th>O1 Output</th>
+                            <th>O2 Output</th>
+                            <th>O3 Output</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if results %}
+                            {% for row in results %}
+                            <tr>
+                                <td>{{ row.test }}</td>
+                                <td>{{ row.operations_detected }}</td>
+                                <td>{{ row.expected_result }}</td>
+                                <td>{{ row.o0 }}</td>
+                                <td>{{ row.o1 }}</td>
+                                <td>{{ row.o2 }}</td>
+                                <td>{{ row.o3 }}</td>
+                                <td>
+                                    {% if row.status == 'Match' %}
+                                    <span class="badge badge-match">Match</span>
+                                    {% elif row.status == 'COMPILE ERROR' %}
+                                    <span class="badge text-bg-warning">COMPILE ERROR</span>
+                                    {% else %}
+                                    <span class="badge badge-mismatch">Mismatch</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center subtle py-4">No analysis has been run yet.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <h4 class="section-title">Symbol Table</h4>
+            </div>
+            <div class="card-body">
+                {% if symbol_table_items %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Variable</th>
+                                <th>Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for key, value in symbol_table_items %}
+                            <tr>
+                                <td>{{ key }}</td>
+                                <td>{{ value }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="subtle">The symbol table is populated by the LLVM IR interpreter during execution.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-xl-7">
+        <div class="card h-100">
+            <div class="card-header">
+                <h4 class="section-title">Research Workflow Diagram</h4>
+            </div>
+            <div class="card-body workflow-box">
+                <div class="mermaid">
+flowchart LR
+    A[Generate LLVM IR] --> B[Compile O0/O1/O2/O3]
+    B --> C[Execute]
+    C --> D[Compare Outputs]
+    D --> E[Detect Compiler Bugs]
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card h-100">
+            <div class="card-header">
+                <h4 class="section-title">Research Notes</h4>
+            </div>
+            <div class="card-body">
+                <div class="metric-box mb-3">
+                    <div class="metric-label">Auto Generate LLVM IR</div>
+                    <div>Batch execution for N random LLVM IR cases.</div>
+                </div>
+                <div class="metric-box mb-3">
+                    <div class="metric-label">User Supplied LLVM IR</div>
+                    <div>Single-test interpreter path with symbol table and trace.</div>
+                </div>
+                <div class="metric-box mb-3">
+                    <div class="metric-label">Compiler Bug Detection</div>
+                    <div>Green when all outputs match, red when outputs differ.</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-label">Execution Time</div>
+                    <div>Graph shows average compile + execute time for each optimization level.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+</div>
+
+<script>
+mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+
+function toggleModeUI() {
+    const modeSelector = document.getElementById('mode-selector');
+    const testsWrapper = document.getElementById('tests-wrapper');
+    const testsInput = document.getElementById('tests-input');
+    const customWrapper = document.getElementById('custom-wrapper');
+    const customInput = document.getElementById('custom-ir');
+    if (!modeSelector || !testsWrapper || !testsInput || !customWrapper || !customInput) {
+        return;
+    }
+    const isCustom = modeSelector.value === 'custom';
+    testsWrapper.style.display = isCustom ? 'none' : 'block';
+    customWrapper.style.display = isCustom ? 'block' : 'none';
+    testsInput.disabled = isCustom;
+    customInput.required = isCustom;
+}
+
+document.getElementById('mode-selector')?.addEventListener('change', toggleModeUI);
+toggleModeUI();
+
+const timingCanvas = document.getElementById('timingChart');
+if (timingCanvas) {
+    new Chart(timingCanvas, {
+        type: 'bar',
+        data: {
+            labels: ['O0', 'O1', 'O2', 'O3'],
+            datasets: [{
+                label: 'Average Time (ms)',
+                data: [
+                    {{ execution_times['o0'] }},
+                    {{ execution_times['o1'] }},
+                    {{ execution_times['o2'] }},
+                    {{ execution_times['o3'] }},
+                ],
+                backgroundColor: ['#38bdf8', '#22c55e', '#f59e0b', '#ef4444'],
+                borderWidth: 0,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    ticks: { color: '#e5e7eb' },
+                    grid: { color: 'rgba(148,163,184,0.12)' }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { color: '#e5e7eb' },
+                    grid: { color: 'rgba(148,163,184,0.12)' }
+                }
+            }
+        }
+    });
+}
+</script>
+
+</body>
+</html>
